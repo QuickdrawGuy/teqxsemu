@@ -1,6 +1,32 @@
 [CmdletBinding()]
 param([Parameter(Mandatory)][string]$Runner)
 $ErrorActionPreference = 'Stop'
+# Rust canonicalizes the selected executable. CI's TEMP may use an 8.3 user
+# directory, so compare the directories Windows resolves, not their spelling.
+Add-Type -TypeDefinition @'
+using System;
+using System.ComponentModel;
+using System.Runtime.InteropServices;
+using System.Text;
+public static class TeqSmokePath {
+    [DllImport("kernel32.dll", CharSet=CharSet.Unicode, ExactSpelling=true, SetLastError=true)]
+    static extern IntPtr CreateFileW(string path, uint access, uint share, IntPtr security, uint creation, uint flags, IntPtr template);
+    [DllImport("kernel32.dll", CharSet=CharSet.Unicode, ExactSpelling=true, SetLastError=true)]
+    static extern uint GetFinalPathNameByHandleW(IntPtr file, StringBuilder path, uint size, uint flags);
+    [DllImport("kernel32.dll")]
+    static extern bool CloseHandle(IntPtr file);
+    public static string Resolve(string path) {
+        IntPtr file = CreateFileW(path, 0, 7, IntPtr.Zero, 3, 0x02000000, IntPtr.Zero);
+        if (file == new IntPtr(-1)) throw new Win32Exception(Marshal.GetLastWin32Error(), "Cannot resolve directory: " + path);
+        try {
+            var buffer = new StringBuilder(32768);
+            uint size = GetFinalPathNameByHandleW(file, buffer, (uint)buffer.Capacity, 0);
+            if (size == 0 || size >= buffer.Capacity) throw new Win32Exception(Marshal.GetLastWin32Error());
+            return buffer.ToString().TrimEnd('\\');
+        } finally { CloseHandle(file); }
+    }
+}
+'@
 $Runner = (Resolve-Path -LiteralPath $Runner).Path
 $root = Split-Path $Runner
 $native = Join-Path $root 'tequila'
@@ -63,7 +89,12 @@ try {
     $gui.Refresh()
     if ($gui.HasExited) { throw 'Native launcher exited immediately after startup.' }
     $actual = Get-Content -LiteralPath $configPath -Raw | ConvertFrom-Json
-    if ($actual.paths.gameDir -cne $game) { throw 'XSEmu game selection did not reach the original launcher.' }
+    $actualGame = [TeqSmokePath]::Resolve($actual.paths.gameDir)
+    $expectedGame = [TeqSmokePath]::Resolve($game)
+    Write-Host "Native gameDir: $($actual.paths.gameDir); selected: $game"
+    if (-not [String]::Equals($actualGame, $expectedGame, [StringComparison]::OrdinalIgnoreCase)) {
+        throw "XSEmu game selection mismatch: '$actualGame' != '$expectedGame'."
+    }
     if ($actual.launch.console -cne 'series-x' -or $actual.launch.rt -cne 'hardware' -or $actual.launch.texturePolicy -cne 'vram') { throw 'Adapter changed native launch options.' }
     if ($actual.paths.dataDir -cne (Join-Path $temp 'saves')) { throw 'Adapter changed the native save location.' }
     $guiId = $gui.Id
