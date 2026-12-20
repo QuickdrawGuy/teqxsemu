@@ -1,0 +1,1842 @@
+From 31900ccd5fdb0ad1917c2284fd7f1e0a0b8ea0f2 Mon Sep 17 00:00:00 2001
+From: QuickdrawGuy <QuickdrawGuy@users.noreply.github.com>
+Date: Sun, 20 Dec 2026 07:20:59 +0000
+Subject: [PATCH] Package unchanged Tequila launcher and engine as an XSEmu
+ runner
+
+---
+ Cargo.lock                                   | 250 +++++++++++++-
+ README_XSEMU.md                              |  76 +++++
+ XSEMU_UPSTREAM.json                          |   7 +
+ apps/victory/Cargo.toml                      |  27 ++
+ apps/victory/build.rs                        |  89 +++++
+ apps/victory/src/bridge.rs                   | 240 +++++++++++++
+ apps/victory/src/job.rs                      | 341 +++++++++++++++++++
+ apps/victory/src/lib.rs                      |   4 +
+ apps/victory/src/main.rs                     |  52 +++
+ apps/victory/src/payload.rs                  | 309 +++++++++++++++++
+ crates/victory-formats/Cargo.toml            |  11 +
+ crates/victory-formats/src/bcpack-tables.bin |   3 +
+ crates/victory-formats/src/lib.rs            |   3 +
+ xsemu/build-native.ps1                       |  42 +++
+ xsemu/smoke-windows.ps1                      |  79 +++++
+ xsemu/verify-preservation.py                 |  78 +++++
+ 16 files changed, 1610 insertions(+), 1 deletion(-)
+ create mode 100644 README_XSEMU.md
+ create mode 100644 XSEMU_UPSTREAM.json
+ create mode 100644 apps/victory/Cargo.toml
+ create mode 100644 apps/victory/build.rs
+ create mode 100644 apps/victory/src/bridge.rs
+ create mode 100644 apps/victory/src/job.rs
+ create mode 100644 apps/victory/src/lib.rs
+ create mode 100644 apps/victory/src/main.rs
+ create mode 100644 apps/victory/src/payload.rs
+ create mode 100644 crates/victory-formats/Cargo.toml
+ create mode 100644 crates/victory-formats/src/bcpack-tables.bin
+ create mode 100644 crates/victory-formats/src/lib.rs
+ create mode 100644 xsemu/build-native.ps1
+ create mode 100644 xsemu/smoke-windows.ps1
+ create mode 100644 xsemu/verify-preservation.py
+
+diff --git a/Cargo.lock b/Cargo.lock
+index e52f3f5..2cb7f86 100644
+--- a/Cargo.lock
++++ b/Cargo.lock
+@@ -73,6 +73,15 @@ version = "1.0.104"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "330a5ed07fa54e4702c9d6c4174f74427fc0ef6e214bbd677ae50a5099946470"
+ 
++[[package]]
++name = "arbitrary"
++version = "1.5.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "3bc62ac97cc33321f50863d514c3bc38a453947a8f9e781137e47c7401020aed"
++dependencies = [
++ "derive_arbitrary",
++]
++
+ [[package]]
+ name = "arrayvec"
+ version = "0.7.8"
+@@ -89,9 +98,24 @@ dependencies = [
+  "cc",
+  "cfg-if",
+  "constant_time_eq",
+- "cpufeatures",
++ "cpufeatures 0.3.1",
++]
++
++[[package]]
++name = "block-buffer"
++version = "0.10.4"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "3078c7629b62d3f0439517fa394996acacc5cbc91c5a20d8c658e77abd503a71"
++dependencies = [
++ "generic-array",
+ ]
+ 
++[[package]]
++name = "bumpalo"
++version = "3.20.4"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "87a0cf66fd1eb2fb7b822cb78370d82303750809bc6ba855f3f58e517d3238db"
++
+ [[package]]
+ name = "cc"
+ version = "1.11.3"
+@@ -160,6 +184,15 @@ version = "0.4.2"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "3d52eff69cd5e647efe296129160853a42795992097e8af39800e1060caeea9b"
+ 
++[[package]]
++name = "cpufeatures"
++version = "0.2.17"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "59ed5838eebb26a2bb2e58f6d5b5316989ae9d08bab10e0e6d103e656d1b0280"
++dependencies = [
++ "libc",
++]
++
+ [[package]]
+ name = "cpufeatures"
+ version = "0.3.1"
+@@ -169,6 +202,58 @@ dependencies = [
+  "libc",
+ ]
+ 
++[[package]]
++name = "crc32fast"
++version = "1.5.6"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "fd9ae8fcb3ea71b0b26338b4ffb13006bb175de8fd07921089a906ce7e5e6945"
++dependencies = [
++ "cfg-if",
++]
++
++[[package]]
++name = "crypto-common"
++version = "0.1.7"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "78c8292055d1c1df0cce5d180393dc8cce0abec0a7102adb6c7b1eef6016d60a"
++dependencies = [
++ "generic-array",
++ "typenum",
++]
++
++[[package]]
++name = "derive_arbitrary"
++version = "1.5.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "1b034bd7d5f032402a2479444dcc6f74e36a03f31854d41680fb240ef682a1ac"
++dependencies = [
++ "proc-macro2",
++ "quote",
++ "syn 3.0.10",
++]
++
++[[package]]
++name = "digest"
++version = "0.10.7"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "9ed9a281f7bc9b7576e61468ba615a66a5c8cfdff42420a70aa82701a3b1e292"
++dependencies = [
++ "block-buffer",
++ "crypto-common",
++]
++
++[[package]]
++name = "dunce"
++version = "1.0.5"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "92773504d58c093f6de2459af4af33faa518c13451eb8f2b5698ed3d36e7c813"
++
++[[package]]
++name = "equivalent"
++version = "1.0.3"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "00d174d5400e5e8fd687ad1049e2f578285fa914201b1af7e8b112a4546bd826"
++
+ [[package]]
+ name = "fast-bcpack"
+ version = "0.2.0"
+@@ -181,6 +266,15 @@ version = "0.1.15"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "1c66915cc5391097de7a2b0b972e8505aa33c0df401fd3a6811dbdb32881ba48"
+ 
++[[package]]
++name = "flate2"
++version = "1.1.11"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "626d4928326b646e70f65ed36fc7cf9f206bdb68a0019ee7c6b4709da4e084c4"
++dependencies = [
++ "zlib-rs",
++]
++
+ [[package]]
+ name = "generator"
+ version = "0.8.11"
+@@ -196,6 +290,22 @@ dependencies = [
+  "windows-result",
+ ]
+ 
++[[package]]
++name = "generic-array"
++version = "0.14.7"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "85649ca51fd72272d7821adaf274ad91c288277713d9c18820d8499a7ff69e9a"
++dependencies = [
++ "typenum",
++ "version_check",
++]
++
++[[package]]
++name = "hashbrown"
++version = "0.17.2"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "735eaa21a6a5ffb2e84362faaeb90c05ba8e19797ca30428478cb6ea3a4921bc"
++
+ [[package]]
+ name = "heck"
+ version = "0.5.0"
+@@ -211,12 +321,28 @@ dependencies = [
+  "lazy_static",
+ ]
+ 
++[[package]]
++name = "indexmap"
++version = "2.15.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "79f7d9f3c5adb32b20c91a75e49ba642d67cf8a0c3df7432e685f2bfefa14b78"
++dependencies = [
++ "equivalent",
++ "hashbrown",
++]
++
+ [[package]]
+ name = "is_terminal_polyfill"
+ version = "1.70.2"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "a6cb138bb79a146c1bd460005623e142ef0181e3d0219cb493e02f7d08a35695"
+ 
++[[package]]
++name = "itoa"
++version = "1.0.19"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "3bd1574e617a9a6c1f8f8181bd7e841e1f20e4277607ef28945765188d6284d4"
++
+ [[package]]
+ name = "larp"
+ version = "0.5.0"
+@@ -571,6 +697,59 @@ version = "1.0.1"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "e1cf6437eb19a8f4a6cc0f7dca544973b0b78843adbfeb3683d1a94a0024a294"
+ 
++[[package]]
++name = "serde"
++version = "1.0.230"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "8437a8b4601ee770ce0c773480d21c760ee62f8fd64acfa662c4ab70a984f7a9"
++dependencies = [
++ "serde_core",
++]
++
++[[package]]
++name = "serde_core"
++version = "1.0.230"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "10d1b8f4d9b0d838d1d99669695e4f1624eee663c864b8082bf19e9ee97d9d28"
++dependencies = [
++ "serde_derive",
++]
++
++[[package]]
++name = "serde_derive"
++version = "1.0.230"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "b0ae7ca74a3d1f19b1f0505dd53c9be96d8f4b54175516764124da7422cfb85e"
++dependencies = [
++ "proc-macro2",
++ "quote",
++ "syn 3.0.10",
++]
++
++[[package]]
++name = "serde_json"
++version = "1.0.157"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "debc07d7854b58dfc9e9b75c1ed833dbc8fa7e5a1458fc0c7e33d217567eb9cc"
++dependencies = [
++ "itoa",
++ "memchr",
++ "serde",
++ "serde_core",
++ "zmij",
++]
++
++[[package]]
++name = "sha2"
++version = "0.10.9"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "a7507d819769d01a365ab707794a4084392c824f54a7a6a7862f8c3d0892b283"
++dependencies = [
++ "cfg-if",
++ "cpufeatures 0.2.17",
++ "digest",
++]
++
+ [[package]]
+ name = "sharded-slab"
+ version = "0.1.7"
+@@ -586,6 +765,12 @@ version = "2.0.1"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "f8fadd59c855ef2080decdef8ff161eb6661b86933c9d82e5ba29dc602a55aba"
+ 
++[[package]]
++name = "simd-adler32"
++version = "0.3.10"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "3a219298ac11a56ea9a6d2120044824d6f01aeb034955e7af7bc16858527deea"
++
+ [[package]]
+ name = "smallvec"
+ version = "1.16.6"
+@@ -731,6 +916,12 @@ dependencies = [
+  "windows-targets",
+ ]
+ 
++[[package]]
++name = "typenum"
++version = "1.20.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "b6f5e870be6c3b371b77fe0ee0bafb859fa4964b4404c27de1d380043c4dda20"
++
+ [[package]]
+ name = "unicode-ident"
+ version = "1.0.27"
+@@ -749,6 +940,31 @@ version = "0.1.1"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "ba73ea9cf16a25df0c8caa16c51acb937d5712a8429db78a3ee29d5dcacd3a65"
+ 
++[[package]]
++name = "version_check"
++version = "0.9.5"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a"
++
++[[package]]
++name = "victory"
++version = "0.5.0"
++dependencies = [
++ "anyhow",
++ "dunce",
++ "serde_json",
++ "sha2",
++ "windows-sys",
++ "zip",
++]
++
++[[package]]
++name = "victory-formats"
++version = "0.5.0"
++dependencies = [
++ "larp-formats",
++]
++
+ [[package]]
+ name = "walkdir"
+ version = "2.5.1"
+@@ -952,8 +1168,40 @@ version = "0.53.1"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "d6bbff5f0aada427a1e5a6da5f1f98158182f26556f345ac9e04d36d0ebed650"
+ 
++[[package]]
++name = "zip"
++version = "4.6.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "caa8cd6af31c3b31c6631b8f483848b91589021b28fffe50adada48d4f4d2ed1"
++dependencies = [
++ "arbitrary",
++ "crc32fast",
++ "flate2",
++ "indexmap",
++ "memchr",
++ "zopfli",
++]
++
+ [[package]]
+ name = "zlib-rs"
+ version = "0.6.8"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "b268e58e7c693d7c271f93ffc4ba3b380412554231c85bf61ca7af91042a4112"
++
++[[package]]
++name = "zmij"
++version = "1.0.23"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "29666d0abbfad1e3dc4dcf6144730dd3a3ab225bbbdac83319345b1b44ccfc1b"
++
++[[package]]
++name = "zopfli"
++version = "0.8.4"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "aaf7fc5d30c28483d93805c4a5e12b05bbb52407fa67c5f8bd552374cd01fb11"
++dependencies = [
++ "bumpalo",
++ "crc32fast",
++ "log",
++ "simd-adler32",
++]
+diff --git a/README_XSEMU.md b/README_XSEMU.md
+new file mode 100644
+index 0000000..1a3998a
+--- /dev/null
++++ b/README_XSEMU.md
+@@ -0,0 +1,76 @@
++# Tequila for XSEmu
++
++Add **https://github.com/QuickdrawGuy/teqxsemu** as an XSEmu custom runner.
++Select the runner and launch: it opens **Tequila's original desktop launcher**
++with XSEmu's selected game directory. Use Tequila's Play button and native settings.
++
++Based on upstream Tequila **0.5.0**, commit
++`5ec53af67f166917ccd16bb06745c76b878afcf6`. All original engine, shader,
++desktop UI, hardware preset, runtime installer and updater sources are unchanged.
++See [the original documentation](README.md) for supported hardware and setup.
++
++## Build and install
++
++XSEmu uses its normal locked MSVC build:
++
++```powershell
++cargo build --locked --release --target x86_64-pc-windows-msvc --target-dir target -p victory --bin victory
++```
++
++The adapter invokes the **original `scripts/build-release.ps1 -SkipInstaller`**.
++It builds the original frontend, engine and launcher, with the original release
++flags, checks matching build IDs, and packages all generated shader assets and
++variants. It embeds that source-built portable package in `victory.exe`, because
++XSEmu installs only one executable. No prebuilt engine or launcher is downloaded.
++
++Requirements: Windows x64, upstream's pinned Rust toolchain, MSVC C++ build tools
++and a Windows SDK containing DXC (or `DXC` set to `dxc.exe`). The build downloads
++checksum-pinned official Node 22.24.0 and pnpm 10.12.4 into an isolated build
++directory; it makes no global Node/pnpm installation. Internet access and several
++GB of free build space are needed. Keep the checkout clean, as upstream's release
++script requires. The first build compiles both native applications and takes time.
++
++On first launch, the original portable files are installed into **`tequila/` beside
++XSEmu's installed `victory.exe`**. Tequila's Runtimes tab remains responsible for
++its normal runtime dependencies; they are not bundled by this adapter. The build
++preserves upstream shader sidecars and the separate NVIDIA/raw shader variants.
++
++## Settings and behavior
++
++Tequila chooses its usual profile: a portable marker/config beside its launcher,
++then `F:/UserData/tequila-launcher` if that console-style directory exists,
++otherwise the Windows roaming profile **`%APPDATA%/app.tequila.launcher`**.
++Its config remains **`launcher-config.json`** in that profile. Native cache/save
++locations, custom paths and automatic hardware presets remain native settings.
++
++The adapter updates only `paths.gameDir` in an existing config. For a new profile,
++it supplies `LARP_GAME_DIR` to the child process and lets Tequila create all its
++own defaults. XSEmu's generic console/config fields do not override native options.
++Choose console, RT, texture quality and other settings in Tequila's launcher.
++No XSEmu pre-cache command is advertised: use the original launcher's preparation
++controls, and its native `prepare-shaders` CLI when needed.
++
++No arguments opens the original GUI. Other native CLI commands (`--version`,
++`--help`, `translate`, `prepare-shaders`, etc.) pass through to `tequila.exe`.
++XSEmu's exact `run <exe> --execute --console <model>` handshake opens the GUI.
++Stopping XSEmu's runner terminates the launcher and its child processes through
++a Windows Job Object. Native in-app updates remain functional; repeated launches
++of the same runner do not overwrite a self-updated engine/launcher. Installing
++a newly built runner intentionally installs its own bundled Tequila version.
++
++## Preservation checks
++
++`python xsemu/verify-preservation.py` verifies every original file against its
++upstream Git blob (allowing only declared CRLF checkout rules for native command
++scripts) and every original locked dependency resolution. The root lockfile has only
++additions for the adapter (plus dependency-name disambiguation). The nested
++launcher lockfile is unchanged. `victory-formats` re-exports `larp-formats` without
++copying or replacing its codecs. Its `bcpack-tables.bin` is a documented importer
++marker, never read as data; it prevents XSEmu fetching an unrelated legacy table.
++
++The Windows workflow uses XSEmu's exact build command, checks preservation,
++runs adapter/process-lifetime and original format tests, verifies the packaged
++native CLI/assets/build IDs, and opens the original desktop window with an
++isolated test profile. These are build and startup checks, not a substitute for
++actual gameplay testing on supported hardware. GPL-3.0-or-later and original
++attribution remain intact.
+diff --git a/XSEMU_UPSTREAM.json b/XSEMU_UPSTREAM.json
+new file mode 100644
+index 0000000..63a2ac7
+--- /dev/null
++++ b/XSEMU_UPSTREAM.json
+@@ -0,0 +1,7 @@
++{
++  "repository": "https://github.com/recompdev/tequila",
++  "branch": "main",
++  "commit": "5ec53af67f166917ccd16bb06745c76b878afcf6",
++  "version": "0.5.0",
++  "policy": "Only add XSEmu compatibility; preserve every original file except additive root Cargo.lock entries."
++}
+diff --git a/apps/victory/Cargo.toml b/apps/victory/Cargo.toml
+new file mode 100644
+index 0000000..907aa34
+--- /dev/null
++++ b/apps/victory/Cargo.toml
+@@ -0,0 +1,27 @@
++[package]
++name = "victory"
++description = "Tequila's original desktop launcher and runtime packaged for XSEmu"
++version.workspace = true
++edition.workspace = true
++rust-version.workspace = true
++license.workspace = true
++publish.workspace = true
++
++[dependencies]
++anyhow.workspace = true
++dunce = "1.0.5"
++serde_json = "1.0.154"
++sha2 = "0.10.9"
++zip = { version = "4.6.1", default-features = false, features = ["deflate"] }
++
++[target.'cfg(windows)'.dependencies]
++windows-sys = { workspace = true, features = [
++    "Win32_Foundation", "Win32_Security", "Win32_Storage_FileSystem",
++    "Win32_System_Com", "Win32_System_Console", "Win32_System_IO",
++    "Win32_System_JobObjects", "Win32_System_SystemServices",
++    "Win32_System_Threading", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging",
++] }
++
++[build-dependencies]
++dunce = "1.0.5"
++sha2 = "0.10.9"
+diff --git a/apps/victory/build.rs b/apps/victory/build.rs
+new file mode 100644
+index 0000000..154e3f8
+--- /dev/null
++++ b/apps/victory/build.rs
+@@ -0,0 +1,89 @@
++use sha2::{Digest, Sha256};
++use std::{env, fs, path::PathBuf, process::Command};
++
++fn main() {
++    let root = dunce::canonicalize(
++        PathBuf::from(env::var_os("CARGO_MANIFEST_DIR").unwrap()).join("../.."),
++    )
++    .unwrap();
++    // Generated target/dist/node_modules directories are deliberately excluded.
++    for name in [
++        "Cargo.toml",
++        "Cargo.lock",
++        "rust-toolchain.toml",
++        ".cargo",
++        "apps/larp",
++        "crates",
++        "shaders",
++        "scripts",
++        "launcher/src",
++        "launcher/src-tauri/src",
++        "launcher/src-tauri/icons",
++        "launcher/src-tauri/build.rs",
++        "launcher/src-tauri/Cargo.toml",
++        "launcher/src-tauri/Cargo.lock",
++        "launcher/src-tauri/tauri.conf.json",
++        "launcher/src-tauri/capabilities",
++        "launcher/package.json",
++        "launcher/pnpm-lock.yaml",
++        "launcher/index.html",
++        "launcher/tsconfig.json",
++        "launcher/pnpm-workspace.yaml",
++        "xsemu/build-native.ps1",
++        "LICENSE",
++        "ATTRIBUTION.md",
++        "README.md",
++        "CHANGELOG.md",
++    ] {
++        println!("cargo:rerun-if-changed={}", root.join(name).display());
++    }
++    println!("cargo:rerun-if-changed=build.rs");
++    println!("cargo:rerun-if-env-changed=DXC");
++    if env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows") {
++        return;
++    }
++    assert_eq!(env::var("TARGET").unwrap(), "x86_64-pc-windows-msvc");
++    let out = PathBuf::from(env::var_os("OUT_DIR").unwrap());
++    let profile = out.ancestors().nth(3).expect("unexpected Cargo OUT_DIR");
++    let mut target = profile.parent().expect("missing target directory");
++    if target
++        .file_name()
++        .is_some_and(|n| n == "x86_64-pc-windows-msvc")
++    {
++        target = target.parent().unwrap();
++    }
++    // A short, separate target directory prevents nested Cargo target locks and
++    // avoids extending XSEmu's already long source checkout path.
++    let native_target = target.join("tequila-build");
++    let status = Command::new("powershell.exe")
++        .args([
++            "-NoLogo",
++            "-NoProfile",
++            "-NonInteractive",
++            "-ExecutionPolicy",
++            "Bypass",
++            "-File",
++        ])
++        .arg(root.join("xsemu/build-native.ps1"))
++        .arg("-TargetDir")
++        .arg(&native_target)
++        .current_dir(&root)
++        .status()
++        .expect("could not start Tequila's original release build");
++    assert!(
++        status.success(),
++        "Tequila's original release build failed: {status}"
++    );
++    let package = dunce::canonicalize(root.join("dist/tequila-win64.zip"))
++        .expect("Tequila's release script did not produce its portable package");
++    let digest = format!("{:x}", Sha256::digest(fs::read(&package).unwrap()));
++    fs::write(
++        out.join("payload.rs"),
++        format!(
++            "pub static ARCHIVE: &[u8] = include_bytes!({:?});\npub const SHA256: &str = {:?};\n",
++            package.to_str().unwrap(),
++            digest,
++        ),
++    )
++    .unwrap();
++}
+diff --git a/apps/victory/src/bridge.rs b/apps/victory/src/bridge.rs
+new file mode 100644
+index 0000000..aa0cd57
+--- /dev/null
++++ b/apps/victory/src/bridge.rs
+@@ -0,0 +1,240 @@
++use anyhow::{Context, Result, ensure};
++use std::{
++    ffi::OsString,
++    fs,
++    path::{Path, PathBuf},
++};
++
++#[derive(Debug, PartialEq)]
++pub enum Request {
++    Launcher(Option<OsString>),
++    Native,
++}
++
++/// Intercept only XSEmu's exact run handshake. All other arguments belong to
++/// Tequila. XSEmu's console selector must not override the native UI's profile.
++pub fn request(args: &[OsString]) -> Result<Request> {
++    if args.is_empty() {
++        return Ok(Request::Launcher(None));
++    }
++    if args.first().is_none_or(|a| a != "run") {
++        return Ok(Request::Native);
++    }
++    if args.len() != 5 {
++        return Ok(Request::Native);
++    }
++    let valid = (args[2] == "--execute" && args[3] == "--console")
++        || (args[2] == "--console" && args[4] == "--execute");
++    if !valid {
++        return Ok(Request::Native);
++    }
++    let console = if args[2] == "--execute" {
++        &args[4]
++    } else {
++        &args[3]
++    };
++    ensure!(
++        console == "series-s" || console == "series-x",
++        "invalid XSEmu console model"
++    );
++    Ok(Request::Launcher(Some(args[1].clone())))
++}
++
++pub fn game_directory(exe: &Path) -> Result<PathBuf> {
++    let exe =
++        dunce::canonicalize(exe).with_context(|| format!("cannot locate {}", exe.display()))?;
++    ensure!(exe.is_file(), "the selected game executable is not a file");
++    // Same executable requirement as the original launcher's config.rs.
++    ensure!(
++        exe.file_name().is_some_and(|n| n
++            .to_string_lossy()
++            .eq_ignore_ascii_case("game_scarlett_master.exe")),
++        "Tequila's native launcher requires game_scarlett_master.exe"
++    );
++    Ok(exe
++        .parent()
++        .context("game executable has no directory")?
++        .to_path_buf())
++}
++
++pub fn profile_base(native: &Path, user_data: &Path, roaming: &Path) -> PathBuf {
++    if [
++        "tequila-portable.txt",
++        "vodka-portable.txt",
++        "launcher-config.json",
++    ]
++    .iter()
++    .any(|n| native.join(n).is_file())
++    {
++        native.to_path_buf()
++    } else if user_data.is_dir() {
++        user_data.join("tequila-launcher")
++    } else {
++        roaming.join("app.tequila.launcher")
++    }
++}
++
++#[cfg(windows)]
++pub fn profile_directory(native: &Path) -> Result<PathBuf> {
++    use std::{os::windows::ffi::OsStringExt, ptr::null_mut};
++    use windows_sys::Win32::{
++        System::Com::CoTaskMemFree,
++        UI::Shell::{FOLDERID_RoamingAppData, SHGetKnownFolderPath},
++    };
++    // Match Tauri/dirs' Known Folder lookup, including redirected profiles.
++    let mut raw = null_mut();
++    let hr = unsafe { SHGetKnownFolderPath(&FOLDERID_RoamingAppData, 0, null_mut(), &mut raw) };
++    ensure!(
++        hr >= 0 && !raw.is_null(),
++        "cannot resolve Tequila's native roaming profile (HRESULT {hr:#x})"
++    );
++    let mut len = 0;
++    unsafe {
++        while *raw.add(len) != 0 {
++            len += 1;
++        }
++    }
++    let roaming = PathBuf::from(OsString::from_wide(unsafe {
++        std::slice::from_raw_parts(raw, len)
++    }));
++    unsafe {
++        CoTaskMemFree(raw.cast());
++    }
++    Ok(profile_base(native, Path::new("F:/UserData"), &roaming))
++}
++
++/// Preserve launch options, presets, saves, caches, and unknown future keys.
++/// On a fresh profile the launcher itself creates the complete config.
++pub fn select_game(base: &Path, game: &Path) -> Result<()> {
++    let file = base.join("launcher-config.json");
++    let bytes = match fs::read(&file) {
++        Ok(bytes) => bytes,
++        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
++        Err(e) => return Err(e).with_context(|| format!("cannot read {}", file.display())),
++    };
++    let mut config: serde_json::Value = serde_json::from_slice(&bytes)
++        .context("Tequila's existing config is invalid; it has been left unchanged")?;
++    let object = config
++        .as_object_mut()
++        .context("Tequila's config must be a JSON object")?;
++    let paths = object
++        .entry("paths")
++        .or_insert_with(|| serde_json::json!({}));
++    let paths = paths
++        .as_object_mut()
++        .context("Tequila's paths must be a JSON object")?;
++    let selected = serde_json::Value::String(
++        game.to_str()
++            .context("game path is not valid Unicode")?
++            .to_owned(),
++    );
++    if paths.get("gameDir") == Some(&selected) {
++        return Ok(());
++    }
++    paths.insert("gameDir".into(), selected);
++    let mut updated = serde_json::to_vec_pretty(&config)?;
++    updated.push(b'\n');
++    super::payload::atomic_write(&file, &updated)
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++    use crate::payload::tests::Temp;
++    #[test]
++    fn intercepts_only_the_launcher_contract() {
++        let args = |a: &[&str]| a.iter().map(OsString::from).collect::<Vec<_>>();
++        assert_eq!(request(&[]).unwrap(), Request::Launcher(None));
++        for a in [
++            args(&[
++                "run",
++                "C:/game/game_scarlett_master.exe",
++                "--execute",
++                "--console",
++                "series-s",
++            ]),
++            args(&[
++                "run",
++                "C:/game/game_scarlett_master.exe",
++                "--console",
++                "series-x",
++                "--execute",
++            ]),
++        ] {
++            assert!(matches!(request(&a).unwrap(), Request::Launcher(Some(_))));
++        }
++        for a in [
++            args(&["--version"]),
++            args(&["run", "native.exe"]),
++            args(&["translate", "--pipelines", "game"]),
++            args(&[
++                "run",
++                "game",
++                "--execute",
++                "--console",
++                "series-s",
++                "--help",
++            ]),
++        ] {
++            assert_eq!(request(&a).unwrap(), Request::Native);
++        }
++    }
++    #[test]
++    fn changes_only_game_dir_and_retains_unknown_keys_and_types() {
++        let tmp = Temp::new();
++        let file = tmp.0.join("launcher-config.json");
++        let before = serde_json::json!({"paths":{"gameDir":"old", "larpExe":"custom engine.exe", "cacheDir":"my cache", "dataDir":"my saves"},
++            "launch":{"console":"series-x", "rt":"on", "streamBudget":1536, "mipBias":-0.5, "unknown":[true,4]}, "theme":{"accent":"pink"}, "future":"retained"});
++        fs::write(&file, serde_json::to_vec(&before).unwrap()).unwrap();
++        select_game(&tmp.0, Path::new("new game é")).unwrap();
++        let mut after: serde_json::Value =
++            serde_json::from_slice(&fs::read(&file).unwrap()).unwrap();
++        assert_eq!(after["paths"]["gameDir"], "new game é");
++        after["paths"]["gameDir"] = before["paths"]["gameDir"].clone();
++        assert_eq!(after, before);
++    }
++    #[test]
++    fn fresh_and_invalid_profiles_are_not_overwritten() {
++        let tmp = Temp::new();
++        let file = tmp.0.join("launcher-config.json");
++        select_game(&tmp.0, Path::new("game")).unwrap();
++        assert!(!file.exists());
++        for bad in [b"broken".as_slice(), b"[]", b"{\"paths\":false}"] {
++            fs::write(&file, bad).unwrap();
++            assert!(select_game(&tmp.0, Path::new("game")).is_err());
++            assert_eq!(fs::read(&file).unwrap(), bad);
++        }
++    }
++    #[test]
++    fn native_profile_precedence_matches_portable_console_and_roaming() {
++        let tmp = Temp::new();
++        let native = tmp.0.join("native");
++        let user = tmp.0.join("UserData");
++        let roaming = tmp.0.join("roaming");
++        fs::create_dir_all(&native).unwrap();
++        assert_eq!(
++            profile_base(&native, &user, &roaming),
++            roaming.join("app.tequila.launcher")
++        );
++        fs::create_dir(&user).unwrap();
++        assert_eq!(
++            profile_base(&native, &user, &roaming),
++            user.join("tequila-launcher")
++        );
++        fs::create_dir(native.join("tequila-portable.txt")).unwrap();
++        assert_eq!(
++            profile_base(&native, &user, &roaming),
++            user.join("tequila-launcher")
++        );
++        fs::remove_dir(native.join("tequila-portable.txt")).unwrap();
++        for marker in [
++            "tequila-portable.txt",
++            "vodka-portable.txt",
++            "launcher-config.json",
++        ] {
++            fs::write(native.join(marker), b"").unwrap();
++            assert_eq!(profile_base(&native, &user, &roaming), native);
++            fs::remove_file(native.join(marker)).unwrap();
++        }
++    }
++}
+diff --git a/apps/victory/src/job.rs b/apps/victory/src/job.rs
+new file mode 100644
+index 0000000..27db6c1
+--- /dev/null
++++ b/apps/victory/src/job.rs
+@@ -0,0 +1,341 @@
++//! Keep XSEmu attached to the original launcher and all of its children.
++//! Assign the process while suspended, before it can launch a game/preload.
++use anyhow::{Context, Result};
++use std::{
++    collections::BTreeMap,
++    ffi::OsString,
++    mem::{size_of, size_of_val, zeroed},
++    os::windows::ffi::OsStrExt,
++    path::Path,
++    ptr::{null, null_mut},
++};
++use windows_sys::Win32::{
++    Foundation::{
++        CloseHandle, DUPLICATE_SAME_ACCESS, DuplicateHandle, HANDLE, INVALID_HANDLE_VALUE,
++        STILL_ACTIVE,
++    },
++    System::{
++        Console::{GetStdHandle, STD_ERROR_HANDLE, STD_INPUT_HANDLE, STD_OUTPUT_HANDLE},
++        IO::{CreateIoCompletionPort, GetQueuedCompletionStatus},
++        JobObjects::*,
++        SystemServices::{JOB_OBJECT_MSG_ACTIVE_PROCESS_ZERO, JOB_OBJECT_MSG_NEW_PROCESS},
++        Threading::*,
++    },
++};
++
++struct Handle(HANDLE);
++impl Drop for Handle {
++    fn drop(&mut self) {
++        if !self.0.is_null() && self.0 != INVALID_HANDLE_VALUE {
++            unsafe {
++                CloseHandle(self.0);
++            }
++        }
++    }
++}
++
++fn checked(value: i32, what: &str) -> Result<()> {
++    if value == 0 {
++        return Err(std::io::Error::last_os_error()).with_context(|| what.to_owned());
++    }
++    Ok(())
++}
++
++fn inherit_std(kind: u32) -> Result<Handle> {
++    unsafe {
++        let source = GetStdHandle(kind);
++        if source.is_null() || source == INVALID_HANDLE_VALUE {
++            return Ok(Handle(null_mut()));
++        }
++        let mut copy = null_mut();
++        checked(
++            DuplicateHandle(
++                GetCurrentProcess(),
++                source,
++                GetCurrentProcess(),
++                &mut copy,
++                0,
++                1,
++                DUPLICATE_SAME_ACCESS,
++            ),
++            "cannot inherit Tequila's standard stream",
++        )?;
++        Ok(Handle(copy))
++    }
++}
++
++// Windows CreateProcessW receives a command line, not an argv array. Quote
++// every argument using the C-runtime backslash/quote rules; never use a shell.
++fn append_arg(line: &mut Vec<u16>, value: &[u16]) {
++    line.push(b'"' as u16);
++    let mut slashes = 0;
++    for &ch in value {
++        if ch == b'\\' as u16 {
++            slashes += 1;
++            continue;
++        }
++        if ch == b'"' as u16 {
++            line.extend(std::iter::repeat_n(b'\\' as u16, slashes * 2 + 1));
++        } else {
++            line.extend(std::iter::repeat_n(b'\\' as u16, slashes));
++        }
++        slashes = 0;
++        line.push(ch);
++    }
++    line.extend(std::iter::repeat_n(b'\\' as u16, slashes * 2));
++    line.push(b'"' as u16);
++}
++
++pub fn run(
++    program: &Path,
++    args: &[OsString],
++    cwd: &Path,
++    overrides: &[(OsString, OsString)],
++) -> Result<u32> {
++    let mut variables = BTreeMap::new();
++    for (key, value) in std::env::vars_os().chain(overrides.iter().cloned()) {
++        anyhow::ensure!(
++            !key.encode_wide().any(|v| v == 0) && !value.encode_wide().any(|v| v == 0),
++            "NUL in child environment"
++        );
++        variables.insert(key.to_string_lossy().to_uppercase(), (key, value));
++    }
++    let mut environment = Vec::new();
++    for (key, value) in variables.values() {
++        environment.extend(key.encode_wide());
++        environment.push(b'=' as u16);
++        environment.extend(value.encode_wide());
++        environment.push(0);
++    }
++    environment.push(0);
++    let application: Vec<_> = program.as_os_str().encode_wide().chain(Some(0)).collect();
++    let directory: Vec<_> = cwd.as_os_str().encode_wide().chain(Some(0)).collect();
++    let mut line = Vec::new();
++    append_arg(&mut line, &application[..application.len() - 1]);
++    for arg in args {
++        line.push(b' ' as u16);
++        append_arg(&mut line, &arg.encode_wide().collect::<Vec<_>>());
++    }
++    line.push(0);
++    unsafe {
++        let job = Handle(CreateJobObjectW(null(), null()));
++        anyhow::ensure!(
++            !job.0.is_null(),
++            "cannot create Tequila process job: {}",
++            std::io::Error::last_os_error()
++        );
++        let mut limits: JOBOBJECT_EXTENDED_LIMIT_INFORMATION = zeroed();
++        limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
++        checked(
++            SetInformationJobObject(
++                job.0,
++                JobObjectExtendedLimitInformation,
++                (&limits as *const JOBOBJECT_EXTENDED_LIMIT_INFORMATION).cast(),
++                size_of_val(&limits) as u32,
++            ),
++            "cannot configure Tequila process job",
++        )?;
++        let port = Handle(CreateIoCompletionPort(
++            INVALID_HANDLE_VALUE,
++            null_mut(),
++            0,
++            1,
++        ));
++        anyhow::ensure!(
++            !port.0.is_null(),
++            "cannot create Tequila completion port: {}",
++            std::io::Error::last_os_error()
++        );
++        let association = JOBOBJECT_ASSOCIATE_COMPLETION_PORT {
++            CompletionKey: 1usize as *mut _,
++            CompletionPort: port.0,
++        };
++        checked(
++            SetInformationJobObject(
++                job.0,
++                JobObjectAssociateCompletionPortInformation,
++                (&association as *const JOBOBJECT_ASSOCIATE_COMPLETION_PORT).cast(),
++                size_of_val(&association) as u32,
++            ),
++            "cannot attach Tequila process monitor",
++        )?;
++        let mut startup: STARTUPINFOW = zeroed();
++        startup.cb = size_of::<STARTUPINFOW>() as u32;
++        startup.dwFlags = STARTF_USESTDHANDLES;
++        let stdin = inherit_std(STD_INPUT_HANDLE)?;
++        let stdout = inherit_std(STD_OUTPUT_HANDLE)?;
++        let stderr = inherit_std(STD_ERROR_HANDLE)?;
++        startup.hStdInput = stdin.0;
++        startup.hStdOutput = stdout.0;
++        startup.hStdError = stderr.0;
++        let mut process: PROCESS_INFORMATION = zeroed();
++        checked(
++            CreateProcessW(
++                application.as_ptr(),
++                line.as_mut_ptr(),
++                null(),
++                null(),
++                1,
++                CREATE_SUSPENDED | CREATE_NO_WINDOW | CREATE_UNICODE_ENVIRONMENT,
++                environment.as_ptr().cast(),
++                directory.as_ptr(),
++                &startup,
++                &mut process,
++            ),
++            "cannot launch the original Tequila executable",
++        )?;
++        drop((stdin, stdout, stderr));
++        let main = Handle(process.hProcess);
++        let thread = Handle(process.hThread);
++        if AssignProcessToJobObject(job.0, main.0) == 0 {
++            let error = std::io::Error::last_os_error();
++            TerminateProcess(main.0, 2);
++            return Err(error).context("cannot attach Tequila to XSEmu's process lifetime");
++        }
++        if ResumeThread(thread.0) == u32::MAX {
++            return Err(std::io::Error::last_os_error()).context("cannot resume Tequila");
++        }
++        drop(thread);
++        let mut processes = BTreeMap::new();
++        processes.insert(process.dwProcessId, main);
++        loop {
++            let mut message = 0;
++            let mut key = 0;
++            let mut pid = null_mut();
++            checked(
++                GetQueuedCompletionStatus(port.0, &mut message, &mut key, &mut pid, INFINITE),
++                "cannot monitor Tequila process completion",
++            )?;
++            if message == JOB_OBJECT_MSG_NEW_PROCESS {
++                let id = pid as usize as u32;
++                processes.entry(id).or_insert_with(|| {
++                    Handle(OpenProcess(
++                        PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_SYNCHRONIZE,
++                        0,
++                        id,
++                    ))
++                });
++            }
++            if message == JOB_OBJECT_MSG_ACTIVE_PROCESS_ZERO {
++                break;
++            }
++        }
++        let mut exit_code = 0;
++        for handle in processes.values() {
++            if handle.0.is_null() {
++                continue;
++            }
++            let mut code = 0;
++            if GetExitCodeProcess(handle.0, &mut code) != 0
++                && code != 0
++                && code != STILL_ACTIVE as u32
++            {
++                exit_code = code;
++            }
++        }
++        Ok(exit_code)
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    #[test]
++    fn command_line_round_trips_spaces_unicode_quotes_and_trailing_slashes() {
++        use windows_sys::Win32::{Foundation::LocalFree, UI::Shell::CommandLineToArgvW};
++        let args = [
++            "Tequila.exe",
++            "",
++            "game folder é",
++            "a\"b",
++            r"C:\game folder\",
++            r"ends with \\",
++        ];
++        let mut line = Vec::new();
++        for (index, arg) in args.iter().enumerate() {
++            if index != 0 {
++                line.push(b' ' as u16);
++            }
++            append_arg(&mut line, &arg.encode_utf16().collect::<Vec<_>>());
++        }
++        line.push(0);
++        unsafe {
++            let mut count = 0;
++            let parsed = CommandLineToArgvW(line.as_ptr(), &mut count);
++            assert!(!parsed.is_null());
++            let mut actual = Vec::new();
++            for i in 0..count as usize {
++                let value = *parsed.add(i);
++                let mut len = 0;
++                while *value.add(len) != 0 {
++                    len += 1;
++                }
++                actual.push(String::from_utf16(std::slice::from_raw_parts(value, len)).unwrap());
++            }
++            LocalFree(parsed.cast());
++            assert_eq!(actual, args);
++        }
++    }
++
++    #[test]
++    fn follows_game_after_launcher_exits_and_propagates_failure() {
++        let unique = std::time::SystemTime::now()
++            .duration_since(std::time::UNIX_EPOCH)
++            .unwrap()
++            .as_nanos();
++        let dir = std::env::temp_dir().join(format!(
++            "teqxsemu process é {} {unique}",
++            std::process::id()
++        ));
++        std::fs::create_dir_all(&dir).unwrap();
++        let program = dir.join("test launcher.exe");
++        std::fs::copy(std::env::current_exe().unwrap(), &program).unwrap();
++        let args = [
++            "--ignored",
++            "--exact",
++            "job::tests::launcher_fixture",
++            "--nocapture",
++        ]
++        .map(OsString::from);
++        let started = std::time::Instant::now();
++        let code = run(
++            &program,
++            &args,
++            &dir,
++            &[("TEQXSEMU_PROCESS_TEST".into(), "environment é".into())],
++        )
++        .unwrap();
++        assert!(
++            started.elapsed() >= std::time::Duration::from_millis(350),
++            "returned when the launcher closed while its game was still running"
++        );
++        assert_eq!(code, 7);
++        std::fs::remove_dir_all(dir).unwrap();
++    }
++
++    #[test]
++    #[ignore = "child-process fixture, launched explicitly by process-lifetime test"]
++    fn launcher_fixture() {
++        std::process::Command::new(std::env::current_exe().unwrap())
++            .args([
++                "--ignored",
++                "--exact",
++                "job::tests::game_fixture",
++                "--nocapture",
++            ])
++            .spawn()
++            .unwrap();
++    }
++
++    #[test]
++    #[ignore = "child-process fixture, launched explicitly by launcher fixture"]
++    fn game_fixture() {
++        assert_eq!(
++            std::env::var("TEQXSEMU_PROCESS_TEST").unwrap(),
++            "environment é"
++        );
++        std::thread::sleep(std::time::Duration::from_millis(400));
++        std::process::exit(7);
++    }
++}
+diff --git a/apps/victory/src/lib.rs b/apps/victory/src/lib.rs
+new file mode 100644
+index 0000000..39d001a
+--- /dev/null
++++ b/apps/victory/src/lib.rs
+@@ -0,0 +1,4 @@
++pub mod bridge;
++#[cfg(windows)]
++pub mod job;
++pub mod payload;
+diff --git a/apps/victory/src/main.rs b/apps/victory/src/main.rs
+new file mode 100644
+index 0000000..c7b17f9
+--- /dev/null
++++ b/apps/victory/src/main.rs
+@@ -0,0 +1,52 @@
++//! XSEmu's entry point. The engine and desktop UI remain upstream Tequila.
++use anyhow::{Context, Result};
++
++#[cfg(windows)]
++fn run() -> Result<u32> {
++    use std::{ffi::OsString, path::Path};
++    use victory::{bridge, job, payload};
++    let args: Vec<OsString> = std::env::args_os().skip(1).collect();
++    let request = bridge::request(&args)?;
++    let this = dunce::canonicalize(std::env::current_exe()?)?;
++    let root = this.parent().context("runner directory is missing")?;
++    payload::install(root)?;
++    let native = root.join("tequila");
++    match request {
++        bridge::Request::Launcher(game) => {
++            let base = bridge::profile_directory(&native)?;
++            let mut environment = Vec::new();
++            if let Some(game) = game {
++                let game_dir = bridge::game_directory(Path::new(&game))?;
++                bridge::select_game(&base, &game_dir)?;
++                // With a new profile, let Config::initial choose all native
++                // defaults. Never create a partial launcher-config.json.
++                environment.push((OsString::from("LARP_GAME_DIR"), game_dir.into_os_string()));
++            }
++            job::run(
++                &native.join("tequila-launcher.exe"),
++                &[],
++                &native,
++                &environment,
++            )
++        }
++        bridge::Request::Native => {
++            let cwd = std::env::current_dir()?;
++            job::run(&native.join("tequila.exe"), &args, &cwd, &[])
++        }
++    }
++}
++
++#[cfg(not(windows))]
++fn run() -> Result<u32> {
++    anyhow::bail!("Tequila's XSEmu runner requires 64-bit Windows with MSVC and DirectX 12")
++}
++
++fn main() {
++    match run().context("teqxsemu") {
++        Ok(code) => std::process::exit(code as i32),
++        Err(error) => {
++            eprintln!("{error:#}");
++            std::process::exit(1);
++        }
++    }
++}
+diff --git a/apps/victory/src/payload.rs b/apps/victory/src/payload.rs
+new file mode 100644
+index 0000000..cde5ae2
+--- /dev/null
++++ b/apps/victory/src/payload.rs
+@@ -0,0 +1,309 @@
++use anyhow::{Context, Result, ensure};
++use sha2::{Digest, Sha256};
++use std::{
++    fs,
++    io::{Cursor, Write},
++    path::{Component, Path, PathBuf},
++    sync::atomic::{AtomicU64, Ordering},
++};
++
++#[cfg(windows)]
++mod bundled {
++    include!(concat!(env!("OUT_DIR"), "/payload.rs"));
++}
++
++#[cfg(windows)]
++pub fn install(root: &Path) -> Result<()> {
++    install_archive(root, bundled::ARCHIVE, bundled::SHA256)
++}
++
++fn ordinary(path: &Path) -> Result<()> {
++    match fs::symlink_metadata(path) {
++        Ok(info) => {
++            ensure!(
++                !info.file_type().is_symlink(),
++                "refusing a linked payload path: {}",
++                path.display()
++            );
++            #[cfg(windows)]
++            {
++                use std::os::windows::fs::MetadataExt;
++                ensure!(
++                    info.file_attributes() & 0x400 == 0,
++                    "refusing a reparse payload path: {}",
++                    path.display()
++                );
++            }
++            Ok(())
++        }
++        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
++        Err(e) => Err(e.into()),
++    }
++}
++
++static SERIAL: AtomicU64 = AtomicU64::new(0);
++fn unique(parent: &Path, suffix: &str) -> PathBuf {
++    parent.join(format!(
++        ".teqxsemu-{}-{}-{suffix}",
++        std::process::id(),
++        SERIAL.fetch_add(1, Ordering::Relaxed)
++    ))
++}
++
++pub fn atomic_write(path: &Path, bytes: &[u8]) -> Result<()> {
++    ordinary(path)?;
++    let parent = path.parent().context("file has no parent")?;
++    let temp = unique(parent, "write.part");
++    let result = (|| -> Result<()> {
++        let mut file = fs::OpenOptions::new()
++            .write(true)
++            .create_new(true)
++            .open(&temp)?;
++        file.write_all(bytes)?;
++        file.sync_all()?;
++        drop(file);
++        #[cfg(windows)]
++        {
++            use std::os::windows::ffi::OsStrExt;
++            use windows_sys::Win32::Storage::FileSystem::{
++                MOVEFILE_REPLACE_EXISTING, MOVEFILE_WRITE_THROUGH, MoveFileExW,
++            };
++            let from: Vec<_> = temp.as_os_str().encode_wide().chain(Some(0)).collect();
++            let to: Vec<_> = path.as_os_str().encode_wide().chain(Some(0)).collect();
++            ensure!(
++                unsafe {
++                    MoveFileExW(
++                        from.as_ptr(),
++                        to.as_ptr(),
++                        MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH,
++                    )
++                } != 0,
++                "cannot replace {}: {}",
++                path.display(),
++                std::io::Error::last_os_error()
++            );
++        }
++        #[cfg(not(windows))]
++        fs::rename(&temp, path)?;
++        Ok(())
++    })();
++    if result.is_err() {
++        let _ = fs::remove_file(&temp);
++    }
++    result
++}
++
++#[cfg_attr(not(windows), allow(dead_code))]
++fn install_archive(root: &Path, archive: &[u8], expected: &str) -> Result<()> {
++    ensure!(
++        format!("{:x}", Sha256::digest(archive)) == expected,
++        "embedded native package checksum mismatch"
++    );
++    let lock_path = root.join(".teqxsemu-install.lock");
++    ordinary(&lock_path)?;
++    let lock = fs::OpenOptions::new()
++        .create(true)
++        .truncate(false)
++        .read(true)
++        .write(true)
++        .open(lock_path)?;
++    lock.lock()
++        .context("cannot lock Tequila payload installation")?;
++    let native = root.join("tequila");
++    ordinary(&native)?;
++    let marker = root.join(".teqxsemu-payload.sha256");
++    ordinary(&marker)?;
++    // Leave a native self-update in place on subsequent runs. Reinstallation
++    // happens only for a new runner bundle, or a missing native executable.
++    if fs::read_to_string(&marker)
++        .ok()
++        .is_some_and(|v| v.trim() == expected)
++        && native.join("tequila.exe").is_file()
++        && native.join("tequila-launcher.exe").is_file()
++    {
++        return Ok(());
++    }
++    let stage = unique(root, "payload.part");
++    fs::create_dir(&stage)?;
++    let result = (|| -> Result<()> {
++        let mut zip = zip::ZipArchive::new(Cursor::new(archive))?;
++        let mut files = Vec::new();
++        let mut seen = std::collections::BTreeSet::new();
++        for i in 0..zip.len() {
++            let mut entry = zip.by_index(i)?;
++            let relative = entry
++                .name()
++                .strip_prefix("tequila-win64/")
++                .context("unexpected native package root")?;
++            if relative.is_empty() {
++                continue;
++            }
++            ensure!(!relative.contains('\\'), "invalid native package separator");
++            let path = Path::new(relative);
++            ensure!(
++                path.components().all(|c| matches!(c, Component::Normal(_)))
++                    && !relative.contains(':')
++                    && !relative
++                        .split('/')
++                        .any(|s| s.ends_with('.') || s.ends_with(' ')),
++                "unsafe native package path"
++            );
++            ensure!(
++                entry
++                    .unix_mode()
++                    .is_none_or(|mode| mode & 0o170000 != 0o120000),
++                "linked native package entry"
++            );
++            if entry.is_dir() {
++                continue;
++            }
++            ensure!(
++                seen.insert(relative.to_lowercase()),
++                "duplicate native package entry"
++            );
++            let relative = path.to_path_buf();
++            let staged = stage.join(&relative);
++            fs::create_dir_all(staged.parent().unwrap())?;
++            let mut output = fs::OpenOptions::new()
++                .write(true)
++                .create_new(true)
++                .open(&staged)?;
++            std::io::copy(&mut entry, &mut output)?;
++            files.push(relative);
++        }
++        ensure!(
++            seen.contains("tequila.exe")
++                && seen.contains("tequila-launcher.exe")
++                && seen
++                    .iter()
++                    .any(|p| p.starts_with("shader-replace/") && p.ends_with(".dxil")),
++            "native package is missing its engine, launcher or compiled shaders"
++        );
++        fs::create_dir_all(&native)?;
++        // Only upstream-packaged files are replaced. User runtimes, saves,
++        // portable markers, config, mods and caches are never removed.
++        for relative in files {
++            let dest = native.join(&relative);
++            let mut parent = native.clone();
++            for part in relative.parent().unwrap().components() {
++                parent.push(part.as_os_str());
++                ordinary(&parent)?;
++                fs::create_dir_all(&parent)?;
++            }
++            atomic_write(&dest, &fs::read(stage.join(relative))?)?;
++        }
++        atomic_write(&marker, expected.as_bytes())
++    })();
++    let _ = fs::remove_dir_all(stage);
++    result
++}
++
++#[cfg(test)]
++pub(crate) mod tests {
++    use super::*;
++    pub struct Temp(pub PathBuf);
++    impl Temp {
++        pub fn new() -> Self {
++            let dir = unique(&std::env::temp_dir(), "test é");
++            fs::create_dir(&dir).unwrap();
++            Self(dir)
++        }
++    }
++    impl Drop for Temp {
++        fn drop(&mut self) {
++            let _ = fs::remove_dir_all(&self.0);
++        }
++    }
++    fn archive(extra: Option<&str>) -> Vec<u8> {
++        let mut zip = zip::ZipWriter::new(Cursor::new(Vec::new()));
++        for name in [
++            "tequila.exe",
++            "tequila-launcher.exe",
++            "shader-replace/synthetic.compute.dxil",
++            "shader-replace/raw/synthetic.compute.dxil",
++        ]
++        .into_iter()
++        .chain(extra)
++        {
++            zip.start_file(
++                format!("tequila-win64/{name}"),
++                zip::write::SimpleFileOptions::default(),
++            )
++            .unwrap();
++            zip.write_all(b"source-built test fixture").unwrap();
++        }
++        zip.finish().unwrap().into_inner()
++    }
++    #[test]
++    fn installs_full_package_and_preserves_native_updates_and_user_files() {
++        let tmp = Temp::new();
++        let data = archive(None);
++        let hash = format!("{:x}", Sha256::digest(&data));
++        install_archive(&tmp.0, &data, &hash).unwrap();
++        let native = tmp.0.join("tequila");
++        assert!(
++            native
++                .join("shader-replace/raw/synthetic.compute.dxil")
++                .is_file()
++        );
++        fs::write(native.join("tequila.exe"), b"native updater's newer engine").unwrap();
++        fs::write(
++            native.join("tequila-launcher.exe"),
++            b"native updater's newer launcher",
++        )
++        .unwrap();
++        fs::write(native.join("launcher-config.json"), b"user config").unwrap();
++        fs::create_dir_all(native.join("dlss")).unwrap();
++        fs::write(native.join("dlss/user.dll"), b"user runtime").unwrap();
++        install_archive(&tmp.0, &data, &hash).unwrap();
++        assert_eq!(
++            fs::read(native.join("tequila.exe")).unwrap(),
++            b"native updater's newer engine"
++        );
++        assert_eq!(
++            fs::read(native.join("tequila-launcher.exe")).unwrap(),
++            b"native updater's newer launcher"
++        );
++        fs::remove_file(native.join("tequila.exe")).unwrap();
++        install_archive(&tmp.0, &data, &hash).unwrap();
++        assert_eq!(
++            fs::read(native.join("launcher-config.json")).unwrap(),
++            b"user config"
++        );
++        assert_eq!(
++            fs::read(native.join("dlss/user.dll")).unwrap(),
++            b"user runtime"
++        );
++    }
++    #[test]
++    fn rejects_bad_checksum_and_archive_traversal_before_installing() {
++        let tmp = Temp::new();
++        let data = archive(None);
++        assert!(install_archive(&tmp.0, &data, "wrong").is_err());
++        for name in [
++            "../escape",
++            "shader-replace/../../escape",
++            "C:/escape",
++            "dir\\escape",
++            "TEQUILA.EXE",
++        ] {
++            let data = archive(Some(name));
++            let hash = format!("{:x}", Sha256::digest(&data));
++            assert!(install_archive(&tmp.0, &data, &hash).is_err(), "{name}");
++            assert!(!tmp.0.join("tequila/tequila.exe").exists());
++        }
++    }
++    #[test]
++    fn a_new_bundle_does_not_delete_saves_or_runtime_files() {
++        let tmp = Temp::new();
++        let data = archive(None);
++        install_archive(&tmp.0, &data, &format!("{:x}", Sha256::digest(&data))).unwrap();
++        let native = tmp.0.join("tequila");
++        fs::create_dir_all(native.join("data")).unwrap();
++        fs::write(native.join("data/save"), b"save").unwrap();
++        let newer = archive(Some("README.md"));
++        install_archive(&tmp.0, &newer, &format!("{:x}", Sha256::digest(&newer))).unwrap();
++        assert_eq!(fs::read(native.join("data/save")).unwrap(), b"save");
++        assert!(native.join("README.md").is_file());
++    }
++}
+diff --git a/crates/victory-formats/Cargo.toml b/crates/victory-formats/Cargo.toml
+new file mode 100644
+index 0000000..0cb2663
+--- /dev/null
++++ b/crates/victory-formats/Cargo.toml
+@@ -0,0 +1,11 @@
++[package]
++name = "victory-formats"
++description = "XSEmu compatibility name for Tequila's unchanged format crate"
++version.workspace = true
++edition.workspace = true
++rust-version.workspace = true
++license.workspace = true
++publish.workspace = true
++
++[dependencies]
++larp-formats.workspace = true
+diff --git a/crates/victory-formats/src/bcpack-tables.bin b/crates/victory-formats/src/bcpack-tables.bin
+new file mode 100644
+index 0000000..a69fa96
+--- /dev/null
++++ b/crates/victory-formats/src/bcpack-tables.bin
+@@ -0,0 +1,3 @@
++XSEmu importer marker only. Not a codec table and never read by this crate.
++All decoding uses the unchanged larp-formats crate and its fast-bcpack dependency.
++This file prevents the importer from downloading an unrelated legacy table.
+diff --git a/crates/victory-formats/src/lib.rs b/crates/victory-formats/src/lib.rs
+new file mode 100644
+index 0000000..e7c8d8e
+--- /dev/null
++++ b/crates/victory-formats/src/lib.rs
+@@ -0,0 +1,3 @@
++//! Compatibility crate name required by XSEmu's custom-runner importer.
++//! All format implementations remain in the original upstream crate.
++pub use larp_formats::*;
+diff --git a/xsemu/build-native.ps1 b/xsemu/build-native.ps1
+new file mode 100644
+index 0000000..95b2988
+--- /dev/null
++++ b/xsemu/build-native.ps1
+@@ -0,0 +1,42 @@
++[CmdletBinding()]
++param([Parameter(Mandatory)][string]$TargetDir)
++$ErrorActionPreference = 'Stop'
++$repo = (Get-Item -LiteralPath (Join-Path $PSScriptRoot '..')).FullName
++$TargetDir = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($TargetDir)
++$tools = Join-Path $TargetDir 'build-tools'
++$nodeVersion = '22.24.0'
++$nodeHash = '4263b6f719b291ceec663d4416100e745429f3981e76eb97d362409e635e3366'
++$pnpmVersion = '10.12.4'
++$nodeRoot = Join-Path $tools "node-v$nodeVersion-win-x64"
++$node = Join-Path $nodeRoot 'node.exe'
++New-Item -ItemType Directory -Force -Path $tools | Out-Null
++if (-not (Test-Path -LiteralPath $node -PathType Leaf)) {
++    [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
++    $archive = Join-Path $tools 'node.zip.part'
++    try {
++        Invoke-WebRequest -UseBasicParsing -Uri "https://nodejs.org/dist/v$nodeVersion/node-v$nodeVersion-win-x64.zip" -OutFile $archive
++        if ((Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash.ToLowerInvariant() -cne $nodeHash) {
++            throw 'Official Node build-tool archive SHA-256 mismatch.'
++        }
++        Add-Type -AssemblyName System.IO.Compression.FileSystem
++        [IO.Compression.ZipFile]::ExtractToDirectory($archive, $tools)
++    } finally {
++        Remove-Item -LiteralPath $archive -Force -ErrorAction SilentlyContinue
++    }
++}
++if ((& $node --version).Trim() -cne "v$nodeVersion") { throw 'Unexpected Node build-tool version.' }
++$env:PATH = "$nodeRoot;$env:PATH"
++$pnpmPrefix = Join-Path $tools "pnpm-$pnpmVersion"
++$pnpmBin = Join-Path $pnpmPrefix 'node_modules\.bin'
++$pnpm = Join-Path $pnpmBin 'pnpm.cmd'
++if (-not (Test-Path -LiteralPath $pnpm -PathType Leaf)) {
++    & $node (Join-Path $nodeRoot 'node_modules\npm\bin\npm-cli.js') install --prefix $pnpmPrefix "pnpm@$pnpmVersion" --ignore-scripts --no-audit --no-fund --package-lock=false
++    if ($LASTEXITCODE -ne 0) { throw 'Could not install the isolated pnpm build tool.' }
++}
++$env:PATH = "$pnpmBin;$env:PATH"
++$env:npm_config_store_dir = Join-Path $tools 'pnpm-store'
++if ((& $pnpm --version).Trim() -cne $pnpmVersion) { throw 'Unexpected pnpm build-tool version.' }
++# Original script chooses the exact engine flags, frontend frozen lockfile,
++# launcher build, matching build IDs, shader variants, licenses and ZIP layout.
++& (Join-Path $repo 'scripts\build-release.ps1') -TargetDir $TargetDir -SkipInstaller
++if ($LASTEXITCODE -ne 0) { throw "Original Tequila build failed with exit code $LASTEXITCODE." }
+diff --git a/xsemu/smoke-windows.ps1 b/xsemu/smoke-windows.ps1
+new file mode 100644
+index 0000000..110969e
+--- /dev/null
++++ b/xsemu/smoke-windows.ps1
+@@ -0,0 +1,79 @@
++[CmdletBinding()]
++param([Parameter(Mandatory)][string]$Runner)
++$ErrorActionPreference = 'Stop'
++$Runner = (Resolve-Path -LiteralPath $Runner).Path
++$root = Split-Path $Runner
++$native = Join-Path $root 'tequila'
++$temp = Join-Path $env:TEMP ('teqxsemu-smoke-' + [guid]::NewGuid().ToString('N'))
++New-Item -ItemType Directory -Path $temp | Out-Null
++$process = $null
++try {
++    $stdout = Join-Path $temp 'version.txt'
++    $stderr = Join-Path $temp 'error.txt'
++    $process = Start-Process -FilePath $Runner -ArgumentList '--version' -PassThru -RedirectStandardOutput $stdout -RedirectStandardError $stderr
++    if (-not $process.WaitForExit(120000)) { throw 'Native --version did not finish.' }
++    $process.Refresh()
++    if ($process.ExitCode -ne 0) { throw "Native --version failed: $(Get-Content -LiteralPath $stderr -Raw)" }
++    $text = Get-Content -LiteralPath $stdout -Raw
++    if ($text -notmatch 'tequila 0\.5\.0') { throw "Unexpected native version: $text" }
++    foreach ($name in @('tequila.exe', 'tequila-launcher.exe', 'LICENSE', 'ATTRIBUTION.md', 'scripts/get-runtimes.ps1')) {
++        if (-not (Test-Path -LiteralPath (Join-Path $native $name) -PathType Leaf)) { throw "Missing native file: $name" }
++    }
++    $ids = @()
++    foreach ($name in @('tequila.exe', 'tequila-launcher.exe')) {
++        $bytes = [IO.File]::ReadAllBytes((Join-Path $native $name))
++        if ($bytes[0] -ne 0x4d -or $bytes[1] -ne 0x5a) { throw "Not a Windows executable: $name" }
++        $found = @([regex]::Matches([Text.Encoding]::GetEncoding(28591).GetString($bytes), 'TEQUILA-BUILD-ID:([0-9a-f]{12}-[0-9]{14});') | ForEach-Object { $_.Groups[1].Value } | Select-Object -Unique)
++        if ($found.Count -ne 1) { throw "Missing/ambiguous original build ID: $name" }
++        $ids += $found[0]
++    }
++    if ($ids[0] -cne $ids[1]) { throw 'Engine/launcher builds do not match.' }
++    $shaders = @(Get-ChildItem -LiteralPath (Join-Path $native 'shader-replace') -Recurse -File -Filter '*.dxil')
++    if ($shaders.Count -lt 1) { throw 'Compiled native shader assets are missing.' }
++    if (-not (Test-Path -LiteralPath (Join-Path $native 'shader-replace/nvidia-od') -PathType Container)) { throw 'Original NVIDIA shader variant is missing.' }
++    Write-Host "PASS: native CLI, matching source-built engine/launcher ($($ids[0])), $($shaders.Count) compiled shader assets."
++
++    # Use a native portable profile so CI never touches a real roaming profile.
++    # The fixture exercises opening the original UI, not executing game code.
++    Set-Content -LiteralPath (Join-Path $native 'tequila-portable.txt') -Value '' -Encoding UTF8
++    $game = Join-Path $temp 'selected game'
++    New-Item -ItemType Directory -Path $game | Out-Null
++    $exe = Join-Path $game 'game_scarlett_master.exe'
++    [IO.File]::WriteAllBytes($exe, [byte[]](0x4d, 0x5a, 0, 0))
++    $configPath = Join-Path $native 'launcher-config.json'
++    $config = @{
++        paths = @{ gameDir = 'old selection'; larpExe = (Join-Path $native 'tequila.exe'); dataDir = (Join-Path $temp 'saves'); cacheDir = (Join-Path $temp 'cache'); bindings = ''; shaderReplace = (Join-Path $native 'shader-replace') }
++        launch = @{ console = 'series-x'; rt = 'on'; cpuProfile = 'custom'; texturePolicy = 'high'; prewarmReviewed = $true; workersReviewed = $true; weatherFixReviewed = $true }
++        theme = @{}
++    }
++    [IO.File]::WriteAllText($configPath, ($config | ConvertTo-Json -Depth 10), [Text.UTF8Encoding]::new($false))
++    $arguments = 'run "' + $exe + '" --execute --console series-s'
++    $process = Start-Process -FilePath $Runner -ArgumentList $arguments -PassThru -RedirectStandardOutput (Join-Path $temp 'gui-out.txt') -RedirectStandardError (Join-Path $temp 'gui-error.txt')
++    $deadline = [DateTime]::UtcNow.AddSeconds(90)
++    $gui = $null
++    while ([DateTime]::UtcNow -lt $deadline) {
++        $process.Refresh()
++        if ($process.HasExited) { throw "Adapter exited before the native UI opened: $(Get-Content -LiteralPath (Join-Path $temp 'gui-error.txt') -Raw)" }
++        $gui = Get-Process -Name 'tequila-launcher' -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowTitle -eq 'TEQUILA' } | Select-Object -First 1
++        if ($gui) { break }
++        Start-Sleep -Milliseconds 500
++    }
++    if (-not $gui) { throw 'Original TEQUILA desktop window did not open.' }
++    Start-Sleep -Seconds 3
++    $gui.Refresh()
++    if ($gui.HasExited) { throw 'Native launcher exited immediately after startup.' }
++    $actual = Get-Content -LiteralPath $configPath -Raw | ConvertFrom-Json
++    if ($actual.paths.gameDir -cne $game) { throw 'XSEmu game selection did not reach the original launcher.' }
++    if ($actual.launch.console -cne 'series-x' -or $actual.launch.rt -cne 'on' -or $actual.launch.texturePolicy -cne 'high') { throw 'Adapter changed native launch options.' }
++    if ($actual.paths.dataDir -cne (Join-Path $temp 'saves')) { throw 'Adapter changed the native save location.' }
++    $guiId = $gui.Id
++    Stop-Process -Id $process.Id -Force
++    $deadline = [DateTime]::UtcNow.AddSeconds(15)
++    while ((Get-Process -Id $guiId -ErrorAction SilentlyContinue) -and [DateTime]::UtcNow -lt $deadline) { Start-Sleep -Milliseconds 200 }
++    if (Get-Process -Id $guiId -ErrorAction SilentlyContinue) { throw 'Stopping the runner left the native launcher running.' }
++    Write-Host 'PASS: XSEmu handshake opened the original TEQUILA window, retained native settings/saves, and stopped its process tree.'
++    Write-Host 'Actual gameplay, graphics and FPS require a local game and supported GPU; this test makes no gameplay claim.'
++} finally {
++    if ($process -and -not $process.HasExited) { Stop-Process -Id $process.Id -Force -ErrorAction SilentlyContinue }
++    Remove-Item -LiteralPath $temp -Recurse -Force -ErrorAction SilentlyContinue
++}
+diff --git a/xsemu/verify-preservation.py b/xsemu/verify-preservation.py
+new file mode 100644
+index 0000000..42bdf1e
+--- /dev/null
++++ b/xsemu/verify-preservation.py
+@@ -0,0 +1,78 @@
++"""Fail if any upstream file or original dependency resolution has changed."""
++import hashlib
++import json
++from pathlib import Path
++import subprocess
++import tomllib
++
++ROOT = Path(__file__).resolve().parents[1]
++
++
++def git(*args):
++    return subprocess.check_output(["git", "-C", str(ROOT), *args])
++
++
++def normalized(package, packages):
++    result = dict(package)
++    resolved = []
++    for dependency in result.pop("dependencies", []):
++        parts = dependency.split(" ", 2)
++        matches = [p for p in packages if p["name"] == parts[0]
++                   and (len(parts) < 2 or p["version"] == parts[1])
++                   and (len(parts) < 3 or p.get("source") == parts[2][1:-1])]
++        assert len(matches) == 1, (dependency, matches)
++        item = matches[0]
++        resolved.append((item["name"], item["version"], item.get("source", "")))
++    result["dependencies"] = sorted(resolved)
++    return result
++
++
++def main():
++    upstream = json.loads((ROOT / "XSEMU_UPSTREAM.json").read_text())
++    base = upstream["commit"]
++    subprocess.run(["git", "-C", str(ROOT), "merge-base", "--is-ancestor", base, "HEAD"], check=True)
++    original = {}
++    native_eol = 0
++    for item in git("ls-tree", "-rz", base).split(b"\0"):
++        if not item:
++            continue
++        metadata, filename = item.split(b"\t", 1)
++        mode, kind, sha = metadata.split()
++        name = filename.decode()
++        assert kind == b"blob", f"Unexpected upstream object: {name}"
++        original[name] = sha.decode()
++        if name == "Cargo.lock":
++            continue
++        path = ROOT / name
++        assert path.is_file() and not path.is_symlink(), f"Missing/replaced upstream file: {name}"
++        content = path.read_bytes()
++        blob = b"blob " + str(len(content)).encode() + b"\0" + content
++        if hashlib.sha1(blob).hexdigest() != sha.decode():
++            # Upstream scripts/mods/.gitattributes explicitly checks .cmd files
++            # out as CRLF. Accept only that exact declared checkout transform.
++            attribute = git("check-attr", "eol", "--", name).decode().strip()
++            expected = git("show", f"{base}:{name}")
++            assert attribute.endswith(": eol: crlf") and b"\r\n" not in expected \
++                and content == expected.replace(b"\n", b"\r\n"), f"Upstream file changed: {name}"
++            native_eol += 1
++    old = tomllib.loads(git("show", f"{base}:Cargo.lock").decode())["package"]
++    new = tomllib.loads((ROOT / "Cargo.lock").read_text())["package"]
++    lookup = {(p["name"], p["version"], p.get("source")): p for p in new}
++    for package in old:
++        key = (package["name"], package["version"], package.get("source"))
++        assert key in lookup, f"Original dependency removed: {key}"
++        assert normalized(package, old) == normalized(lookup[key], new), f"Original dependency changed: {key}"
++    allowed = ("apps/victory/", "crates/victory-formats/", "xsemu/")
++    single = {"README_XSEMU.md", "XSEMU_UPSTREAM.json", ".github/workflows/xsemu.yml", ".xsemu-source.patch"}
++    for name in git("ls-files", "-z").decode().split("\0"):
++        if name and name not in original:
++            assert name.startswith(allowed) or name in single, f"Unrelated addition: {name}"
++    required = ["Cargo.toml", "Cargo.lock", "apps/victory/Cargo.toml", "apps/victory/src/main.rs", "crates/victory-formats/Cargo.toml"]
++    assert all((ROOT / p).is_file() for p in required), "XSEmu importer contract is incomplete"
++    assert "cache: bool" not in (ROOT / "apps/victory/src/main.rs").read_text()
++    print(f"PASS: all {len(original) - 1} original tracked files preserved ({native_eol} declared CRLF checkouts); all {len(old)} original dependency entries preserved.")
++    print(f"PASS: XSEmu importer paths present; native engine, desktop UI, settings, presets and shaders unchanged ({base[:12]}).")
++
++
++if __name__ == "__main__":
++    main()
+-- 
+2.56.1
+
