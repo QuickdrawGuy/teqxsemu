@@ -2,64 +2,15 @@ name: XSEmu Windows build
 on:
   push:
     branches: [main]
-    paths:
-      - 'apps/**'
-      - 'crates/**'
-      - 'xsemu/**'
-      - 'launcher/**'
-      - 'shaders/**'
-      - 'scripts/**'
-      - 'Cargo.toml'
-      - 'Cargo.lock'
-      - 'XSEMU_UPSTREAM.json'
-      - 'README_XSEMU.md'
   pull_request:
   workflow_dispatch:
-    inputs:
-      publish_snapshot:
-        description: 'Owner only: apply the reviewed source transport patch, then build its published commit'
-        type: boolean
-        default: false
 permissions:
   contents: read
 concurrency:
-  group: xsemu-${{ github.ref }}
+  group: teqxsemu-check-${{ github.ref }}
   cancel-in-progress: true
 jobs:
-  publish:
-    if: github.event_name == 'workflow_dispatch' && inputs.publish_snapshot && github.actor == github.repository_owner
-    runs-on: ubuntu-24.04
-    permissions:
-      contents: write
-    outputs:
-      commit: ${{ steps.publish.outputs.commit }}
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: main
-          fetch-depth: 0
-      - name: Apply and verify the reviewed source snapshot
-        id: publish
-        shell: bash
-        env:
-          TRANSPORT_SHA256: 360ea1c7ea9b1c491efa353b08a243e6e925044bd75ffc0e11bea87f229b21bd
-        run: |
-          set -euo pipefail
-          test "$GITHUB_REPOSITORY" = 'QuickdrawGuy/teqxsemu'
-          git merge-base --is-ancestor 5ec53af67f166917ccd16bb06745c76b878afcf6 HEAD
-          printf '%s  %s\n' "$TRANSPORT_SHA256" '.xsemu-source.patch' | sha256sum --check
-          git config core.hooksPath /dev/null
-          git config user.name 'QuickdrawGuy'
-          git config user.email 'QuickdrawGuy@users.noreply.github.com'
-          git am .xsemu-source.patch
-          python xsemu/verify-preservation.py
-          git rm .xsemu-source.patch
-          git commit -m 'Remove applied source transport patch'
-          git push origin HEAD:main
-          echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
   windows:
-    needs: publish
-    if: always() && (needs.publish.result == 'success' || needs.publish.result == 'skipped')
     runs-on: windows-2025
     timeout-minutes: 90
     steps:
@@ -67,7 +18,7 @@ jobs:
         run: git config --global core.autocrlf false
       - uses: actions/checkout@v4
         with:
-          ref: ${{ needs.publish.outputs.commit || github.sha }}
+          ref: ${{ github.sha }}
           fetch-depth: 0
           persist-credentials: false
       - name: Verify original source and dependency resolutions
