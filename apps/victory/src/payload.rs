@@ -131,10 +131,9 @@ fn install_archive(root: &Path, archive: &[u8], expected: &str) -> Result<()> {
         let mut seen = std::collections::BTreeSet::new();
         for i in 0..zip.len() {
             let mut entry = zip.by_index(i)?;
-            let relative = entry
-                .name()
-                .strip_prefix("tequila-win64/")
-                .context("unexpected native package root")?;
+            // scripts/build-release.ps1 writes flat ZIP entry names, even
+            // though its staging directory is named tequila-win64.
+            let relative = entry.name();
             if relative.is_empty() {
                 continue;
             }
@@ -225,11 +224,8 @@ pub(crate) mod tests {
         .into_iter()
         .chain(extra)
         {
-            zip.start_file(
-                format!("tequila-win64/{name}"),
-                zip::write::SimpleFileOptions::default(),
-            )
-            .unwrap();
+            zip.start_file(name, zip::write::SimpleFileOptions::default())
+                .unwrap();
             zip.write_all(b"source-built test fixture").unwrap();
         }
         zip.finish().unwrap().into_inner()
