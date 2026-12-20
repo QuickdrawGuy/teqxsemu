@@ -25,6 +25,13 @@ jobs:
         run: python xsemu/verify-preservation.py
       - name: Build using XSEmu's exact command
         run: cargo build --locked --release --target x86_64-pc-windows-msvc --target-dir target -p victory --bin victory
+      # Keep the successfully source-built runner available even if a later
+      # startup check fails, so diagnostics need not repeat the native build.
+      - uses: actions/upload-artifact@v4
+        with:
+          name: teqxsemu-Windows-x64
+          path: target/x86_64-pc-windows-msvc/release/victory.exe
+          if-no-files-found: error
       - name: Test settings, packaging and native process lifetime
         run: cargo test --locked --release --target x86_64-pc-windows-msvc --target-dir target -p victory --lib -- --test-threads=1
       - name: Test unchanged original format implementations and compatibility exports
@@ -35,8 +42,3 @@ jobs:
         run: |
           python xsemu/verify-preservation.py
           if (git status --porcelain=v1 --untracked-files=all) { throw 'Native build modified the source checkout.' }
-      - uses: actions/upload-artifact@v4
-        with:
-          name: teqxsemu-Windows-x64
-          path: target/x86_64-pc-windows-msvc/release/victory.exe
-          if-no-files-found: error
