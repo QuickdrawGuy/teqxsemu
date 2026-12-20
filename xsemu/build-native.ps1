@@ -34,8 +34,14 @@ if (-not (Test-Path -LiteralPath $pnpm -PathType Leaf)) {
     if ($LASTEXITCODE -ne 0) { throw 'Could not install the isolated pnpm build tool.' }
 }
 $env:PATH = "$pnpmBin;$env:PATH"
-$env:npm_config_store_dir = Join-Path $tools 'pnpm-store'
 if ((& $pnpm --version).Trim() -cne $pnpmVersion) { throw 'Unexpected pnpm build-tool version.' }
+# Upstream's workspace YAML selects a source-local store, ahead of environment
+# config. Pass only the store location as a CLI option, keeping generated cache
+# files outside the clean source checkout required by the release script.
+$teqNode = $node
+$teqPnpmEntry = Join-Path $pnpmPrefix 'node_modules\pnpm\bin\pnpm.cjs'
+$teqPnpmStore = Join-Path $tools 'pnpm-store'
+function pnpm.cmd { & $teqNode $teqPnpmEntry "--config.store-dir=$teqPnpmStore" @args }
 # Original script chooses the exact engine flags, frontend frozen lockfile,
 # launcher build, matching build IDs, shader variants, licenses and ZIP layout.
 & (Join-Path $repo 'scripts\build-release.ps1') -TargetDir $TargetDir -SkipInstaller
