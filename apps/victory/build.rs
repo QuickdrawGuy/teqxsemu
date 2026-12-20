@@ -56,6 +56,9 @@ fn main() {
     // avoids extending XSEmu's already long source checkout path.
     let native_target = target.join("tequila-build");
     let status = Command::new("powershell.exe")
+        // A parent PowerShell 7 session exports its own module directories.
+        // Let Windows PowerShell restore its standard 5.1 module search path.
+        .env_remove("PSModulePath")
         .args([
             "-NoLogo",
             "-NoProfile",
