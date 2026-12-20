@@ -1,0 +1,7 @@
+{
+  "repository": "https://github.com/recompdev/tequila",
+  "branch": "main",
+  "commit": "5ec53af67f166917ccd16bb06745c76b878afcf6",
+  "version": "0.5.0",
+  "policy": "Only add XSEmu compatibility; preserve every original file except additive root Cargo.lock entries."
+}

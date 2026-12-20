@@ -1,0 +1,3 @@
+XSEmu importer marker only. Not a codec table and never read by this crate.
+All decoding uses the unchanged larp-formats crate and its fast-bcpack dependency.
+This file prevents the importer from downloading an unrelated legacy table.
