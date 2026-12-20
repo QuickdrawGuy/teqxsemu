@@ -43,7 +43,7 @@ try {
     $configPath = Join-Path $native 'launcher-config.json'
     $config = @{
         paths = @{ gameDir = 'old selection'; larpExe = (Join-Path $native 'tequila.exe'); dataDir = (Join-Path $temp 'saves'); cacheDir = (Join-Path $temp 'cache'); bindings = ''; shaderReplace = (Join-Path $native 'shader-replace') }
-        launch = @{ console = 'series-x'; rt = 'on'; cpuProfile = 'custom'; texturePolicy = 'high'; prewarmReviewed = $true; workersReviewed = $true; weatherFixReviewed = $true }
+        launch = @{ console = 'series-x'; rt = 'hardware'; cpuProfile = 'custom'; texturePolicy = 'vram'; prewarmReviewed = $true; workersReviewed = $true; weatherFixReviewed = $true }
         theme = @{}
     }
     [IO.File]::WriteAllText($configPath, ($config | ConvertTo-Json -Depth 10), [Text.UTF8Encoding]::new($false))
@@ -64,7 +64,7 @@ try {
     if ($gui.HasExited) { throw 'Native launcher exited immediately after startup.' }
     $actual = Get-Content -LiteralPath $configPath -Raw | ConvertFrom-Json
     if ($actual.paths.gameDir -cne $game) { throw 'XSEmu game selection did not reach the original launcher.' }
-    if ($actual.launch.console -cne 'series-x' -or $actual.launch.rt -cne 'on' -or $actual.launch.texturePolicy -cne 'high') { throw 'Adapter changed native launch options.' }
+    if ($actual.launch.console -cne 'series-x' -or $actual.launch.rt -cne 'hardware' -or $actual.launch.texturePolicy -cne 'vram') { throw 'Adapter changed native launch options.' }
     if ($actual.paths.dataDir -cne (Join-Path $temp 'saves')) { throw 'Adapter changed the native save location.' }
     $guiId = $gui.Id
     Stop-Process -Id $process.Id -Force
